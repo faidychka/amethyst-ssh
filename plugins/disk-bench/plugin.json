@@ -1,0 +1,13 @@
+{
+  "name": "Тест диска",
+  "description": "Запись и чтение файла через dd. Файл удаляется после теста",
+  "icon": "hard_drive",
+  "version": "1.0",
+  "author": "Amethyst SSH",
+  "script": "run.sh",
+  "confirm": "Тест запишет на диск временный файл и нагрузит диск на несколько секунд. Продолжить?",
+  "params": [
+    { "id": "size", "label": "Размер файла", "type": "select", "options": ["256", "512", "1024", "2048"], "default": "512", "hint": "Мегабайт" },
+    { "id": "dir", "label": "Папка", "default": "/tmp", "required": true, "hint": "Где создать временный файл" }
+  ]
+}

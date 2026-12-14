@@ -1,0 +1,11 @@
+{
+  "name": "Docker",
+  "description": "Контейнеры, их нагрузка и место, занятое Docker",
+  "icon": "deployed_code",
+  "version": "1.0",
+  "author": "Amethyst SSH",
+  "script": "run.sh",
+  "params": [
+    { "id": "all", "label": "Показывать остановленные", "type": "bool", "default": "true" }
+  ]
+}

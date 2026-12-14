@@ -1,0 +1,12 @@
+# сборка
+AmethystSSH.exe
+*.exe
+*.a
+*.h.tmp
+# зависимости/генерируемое обёртки
+mobile/node_modules/
+mobile/www/
+mobile/ios/
+mobile/amethyst-core/ios/libamethyst.a
+mobile/amethyst-core/ios/libamethyst.h
+.DS_Store

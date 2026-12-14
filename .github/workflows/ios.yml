@@ -1,0 +1,93 @@
+name: iOS .ipa (без подписи)
+
+# Собирает неподписанный .ipa на macOS-раннере GitHub.
+# 1) Go-ядро -> C-архив под iOS (libamethyst.a).
+# 2) Веб-интерфейс + Capacitor -> Xcode-проект.
+# 3) xcodebuild без подписи -> .ipa в артефактах прогона.
+# Ставить на iPhone через AltStore или Sideloadly под свой Apple ID.
+
+on:
+  workflow_dispatch: {}
+  push:
+    paths:
+      - 'mobile/**'
+      - 'frontend/dist/**'
+      - '*.go'
+      - 'go.mod'
+      - 'plugins/**'
+      - '.github/workflows/ios.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Выбрать свежий Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app
+
+      - name: Зафиксировать зависимости (go.sum)
+        run: go mod tidy
+
+      - name: Собрать Go-ядро под iOS (c-archive)
+        run: |
+          SDK=$(xcrun --sdk iphoneos --show-sdk-path)
+          CLANG=$(xcrun --sdk iphoneos --find clang)
+          mkdir -p mobile/amethyst-core/ios
+          CGO_ENABLED=1 GOOS=ios GOARCH=arm64 \
+            CC="$CLANG" \
+            CGO_CFLAGS="-arch arm64 -isysroot $SDK -mios-version-min=14.0" \
+            CGO_LDFLAGS="-arch arm64 -isysroot $SDK -mios-version-min=14.0" \
+            go build -tags mobile -buildmode=c-archive \
+            -o mobile/amethyst-core/ios/libamethyst.a .
+          ls -lh mobile/amethyst-core/ios/libamethyst.a
+
+      - name: Установить зависимости и собрать www
+        working-directory: mobile
+        run: |
+          npm install
+          node scripts/prepare-web.mjs
+
+      - name: Создать и синхронизировать iOS-проект
+        working-directory: mobile
+        run: |
+          npx cap add ios --confirm || true
+          npx cap sync ios
+
+      - name: Собрать приложение (без подписи)
+        working-directory: mobile/ios/App
+        run: |
+          xcodebuild \
+            -workspace App.xcworkspace \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            PROVISIONING_PROFILE_SPECIFIER="" \
+            clean build
+
+      - name: Упаковать .ipa
+        working-directory: mobile/ios/App/build/Build/Products/Release-iphoneos
+        run: |
+          mkdir -p Payload
+          cp -R App.app Payload/App.app
+          zip -qry AmethystSSH-unsigned.ipa Payload
+          ls -lh AmethystSSH-unsigned.ipa
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AmethystSSH-unsigned-ipa
+          path: mobile/ios/App/build/Build/Products/Release-iphoneos/AmethystSSH-unsigned.ipa
+          if-no-files-found: error

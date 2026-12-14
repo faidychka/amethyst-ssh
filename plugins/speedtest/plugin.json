@@ -1,0 +1,13 @@
+{
+  "name": "Скорость интернета",
+  "description": "Пинг, скачивание и отдача с сервера через speed.cloudflare.com",
+  "icon": "speed",
+  "version": "1.0",
+  "author": "Amethyst SSH",
+  "script": "run.sh",
+  "shell": "sh",
+  "params": [
+    { "id": "size", "label": "Объём скачивания", "type": "select", "options": ["10", "25", "100", "250"], "default": "25", "hint": "Мегабайт. Больше: точнее, но дольше" },
+    { "id": "upload", "label": "Проверить отдачу", "type": "bool", "default": "true" }
+  ]
+}

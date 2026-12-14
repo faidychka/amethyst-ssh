@@ -1,0 +1,20 @@
+{
+  "name": "amethyst-ssh-mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Мобильная (iOS) обёртка Amethyst SSH: веб-интерфейс в WKWebView + нативный мост к Go-ядру",
+  "scripts": {
+    "prepare-web": "node scripts/prepare-web.mjs",
+    "sync": "npm run prepare-web && cap sync ios"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2",
+    "@capacitor/ios": "^6.1.2",
+    "@capacitor/browser": "^6.0.3",
+    "@capacitor/clipboard": "^6.0.2",
+    "amethyst-core": "file:./amethyst-core"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.1.2"
+  }
+}

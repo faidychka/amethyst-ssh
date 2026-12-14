@@ -1,0 +1,11 @@
+{
+  "name": "Обновления",
+  "description": "Какие пакеты можно обновить. Ничего не устанавливает",
+  "icon": "system_update",
+  "version": "1.0",
+  "author": "Amethyst SSH",
+  "script": "run.sh",
+  "params": [
+    { "id": "refresh", "label": "Сначала обновить списки пакетов", "type": "bool", "default": "false", "hint": "apt update или dnf makecache, нужен root" }
+  ]
+}

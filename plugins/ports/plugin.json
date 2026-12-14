@@ -1,0 +1,8 @@
+{
+  "name": "Открытые порты",
+  "description": "Какие порты слушает сервер и какими программами",
+  "icon": "lan",
+  "version": "1.0",
+  "author": "Amethyst SSH",
+  "script": "run.sh"
+}

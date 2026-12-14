@@ -1,0 +1,7 @@
+node_modules/
+www/
+ios/
+*.log
+.DS_Store
+amethyst-core/ios/libamethyst.a
+amethyst-core/ios/libamethyst.h

@@ -1,0 +1,21 @@
+{
+  "name": "amethyst-core",
+  "version": "0.1.0",
+  "description": "Нативный мост Amethyst SSH к Go-ядру (Capacitor-плагин)",
+  "main": "dist/plugin.cjs.js",
+  "module": "dist/esm/index.js",
+  "types": "dist/esm/index.d.ts",
+  "files": [
+    "dist/",
+    "ios/",
+    "AmethystCore.podspec"
+  ],
+  "capacitor": {
+    "ios": {
+      "src": "ios"
+    }
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^6.0.0"
+  }
+}

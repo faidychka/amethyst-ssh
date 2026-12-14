@@ -1,0 +1,13 @@
+{
+  "appId": "space.amethyst.ssh",
+  "appName": "Amethyst SSH",
+  "webDir": "www",
+  "ios": {
+    "contentInset": "always",
+    "backgroundColor": "#141019",
+    "limitsNavigationsToAppBoundDomains": true
+  },
+  "server": {
+    "iosScheme": "amethyst"
+  }
+}

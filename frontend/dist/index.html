@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="ru" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Amethyst SSH</title>
+  <link rel="icon" href="favicon.png">
+  <script>
+    // до отрисовки, чтобы не мигала тема по умолчанию
+    try { const t = localStorage.getItem('theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <link rel="stylesheet" href="fonts.css">
+  <link rel="stylesheet" href="vendor/xterm.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="app">
+
+  <!-- верхняя полоса окна, как в Termora -->
+  <header class="titlebar" id="titlebar">
+    <div class="tb-side" id="tb-side">
+      <img class="tb-logo" src="logo.png" alt=""><span class="tb-title">Amethyst SSH</span>
+      <button class="tb-btn" id="btn-sidebar" title="Скрыть панель хостов (Ctrl+B)"><span class="msi">left_panel_close</span></button>
+    </div>
+    <button class="tb-btn" id="btn-quick" title="Быстрое подключение (Ctrl+T)"><span class="msi">add</span></button>
+    <div class="tb-tabs" id="sess-tabs"></div>
+    <div class="tb-tools">
+      <button class="tb-btn" id="btn-check" title="Проверить хосты: быстро или с входом по SSH"><span class="msi">network_check</span></button>
+      <button class="tb-btn" id="btn-local" title="Локальный терминал (Ctrl+L)"><span class="msi">computer</span></button>
+      <button class="tb-btn" id="btn-sftp" title="Transfer, передача файлов (Shift+Ctrl+P)"><span class="msi">folder_open</span></button>
+      <button class="tb-btn" data-act="add" title="Новый хост"><span class="msi">dns</span></button>
+      <button class="tb-btn" id="btn-find" title="Поиск хостов"><span class="msi">search</span></button>
+      <button class="tb-btn" id="btn-settings" title="Настройки"><span class="msi">settings</span></button>
+    </div>
+    <div class="tb-win">
+      <button class="tb-btn win" id="w-min" title="Свернуть"><span class="msi">remove</span></button>
+      <button class="tb-btn win" id="w-max" title="Развернуть"><span class="msi">crop_square</span></button>
+      <button class="tb-btn win close" id="w-close" title="Закрыть"><span class="msi">close</span></button>
+    </div>
+  </header>
+
+  <div class="body">
+    <!-- дерево хостов -->
+    <aside class="sidebar" id="sidebar">
+      <nav class="rail" id="rail">
+        <button class="rail-btn on" data-pane="hosts" title="Хосты"><span class="msi">dns</span></button>
+        <button class="rail-btn" data-pane="sftp" title="SFTP активного сервера"><span class="msi">folder_open</span></button>
+      </nav>
+      <div class="sb-main" id="sb-hosts">
+      <div class="sb-search">
+        <span class="msi">search</span>
+        <input id="search" placeholder="Поиск" autocomplete="off" spellcheck="false">
+        <button class="tb-btn sm" id="search-clear" hidden><span class="msi">close</span></button>
+      </div>
+      <div class="sel-bar" id="sel-bar" hidden><span id="sel-count"></span><span class="grow"></span><button class="tb-btn sm" id="sel-connect" title="Подключить все"><span class="msi">bolt</span></button><button class="tb-btn sm" id="sel-move" title="Переместить в папку"><span class="msi">drive_file_move</span></button><button class="tb-btn sm" id="sel-check" title="Проверить"><span class="msi">network_check</span></button><button class="tb-btn sm" id="sel-del" title="Удалить"><span class="msi">delete</span></button><button class="tb-btn sm" id="sel-clear" title="Снять выделение (Esc)"><span class="msi">close</span></button></div>
+      <div class="tree" id="tree" tabindex="0"></div>
+      <div class="sb-foot" id="sb-foot" hidden>
+        <div class="sb-stat"><span class="led led-on"></span><span id="st-up">0</span><span class="led led-off" style="margin-left:10px"></span><span id="st-down">0</span><span id="st-warn-wrap" hidden><span class="led led-warn" style="margin-left:10px"></span><span id="st-warn">0</span></span><span class="muted" id="st-note"></span></div>
+        <button class="btn btn-sm btn-tonal btn-danger" id="btn-del-dead"><span class="msi">delete_sweep</span><span>Удалить</span><span class="msi" style="font-size:18px;margin-left:-4px">expand_less</span></button>
+      </div>
+      </div>
+      <div class="sb-main side-sftp" id="sb-sftp" hidden></div>
+      <div class="sb-resize" id="sb-resize"></div>
+    </aside>
+
+    <!-- терминалы -->
+    <main class="stage" id="term-stage">
+      <div class="welcome" id="term-empty">
+        <div class="logo"><img class="logo-img" src="logo.png" alt=""><span class="logo-t">Amethyst SSH</span></div>
+        <div class="hints">
+          <span><span class="msi">bolt</span>Быстрое подключение <kbd>Ctrl</kbd><kbd>T</kbd></span>
+          <span><span class="msi">mouse</span>Открыть хост двойным кликом или <kbd>Enter</kbd></span>
+          <span><span class="msi">computer</span>Локальный терминал <kbd>Ctrl</kbd><kbd>L</kbd></span>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- контекстное меню дерева -->
+<div class="ctx" id="ctx" hidden></div>
+
+<!-- Диалоги -->
+<div class="modal-overlay" id="m-settings">
+  <div class="modal-box settings-box">
+    <nav class="set-nav">
+      <div class="set-title"><span class="msi">settings</span>Настройки</div>
+      <button type="button" class="set-tab active" data-sec="ui"><span class="msi">palette</span>Внешний вид</button><button type="button" class="set-tab" data-sec="term"><span class="msi">terminal</span>Терминал</button><button type="button" class="set-tab" data-sec="mon"><span class="msi">monitoring</span>Мониторинг</button><button type="button" class="set-tab" data-sec="conn"><span class="msi">lan</span>Подключение</button><button type="button" class="set-tab" data-sec="beh"><span class="msi">tune</span>Поведение</button><button type="button" class="set-tab" data-sec="keys"><span class="msi">keyboard</span>Горячие клавиши</button><button type="button" class="set-tab" data-sec="import"><span class="msi">move_to_inbox</span>Импорт</button><button type="button" class="set-tab" data-sec="plugins"><span class="msi">extension</span>Плагины</button><button type="button" class="set-tab" data-sec="security"><span class="msi">encrypted</span>Безопасность и бекап</button><button type="button" class="set-tab" data-sec="data"><span class="msi">shield_lock</span>Данные</button>
+    </nav>
+    <div class="set-body">
+      <button type="button" class="btn btn-icon set-close" data-close title="Закрыть"><span class="msi">close</span></button>
+      <section class="set-sec" data-sec="ui"><h3 class="h3 set-h">Внешний вид</h3><div class="set-group"><div class="group-title"><span class="msi">palette</span>Тема интерфейса</div><div class="themes" id="themes"></div></div><div class="set-group"><div class="group-title"><span class="msi">view_quilt</span>Интерфейс</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Шрифт интерфейса</span><span class="hint">Терминал настраивается отдельно</span></div><div class="set-ctl"><div class="segmented" data-set="ui.font" data-type="str"><button type="button" class="poll-interval-btn" data-v="unbounded">Unbounded</button><button type="button" class="poll-interval-btn" data-v="system">Системный</button></div></div></div><div class="set-row"><div class="set-lbl"><span>Масштаб интерфейса</span><span class="hint">Панели, вкладки, окна. Терминал не меняется</span></div><div class="set-ctl"><div class="segmented" data-set="ui.scale" data-type="int"><button type="button" class="poll-interval-btn" data-v="90">90%</button><button type="button" class="poll-interval-btn" data-v="100">100%</button><button type="button" class="poll-interval-btn" data-v="110">110%</button><button type="button" class="poll-interval-btn" data-v="125">125%</button><button type="button" class="poll-interval-btn" data-v="140">140%</button></div></div></div><div class="set-row"><div class="set-lbl"><span>Отступ хостов без папок</span><span class="hint">Слева: 0 — вплотную к колонке папок, больше — правее</span></div><div class="set-ctl"><div class="segmented" data-set="ui.looseGap" data-type="int"><button type="button" class="poll-interval-btn" data-v="0">0</button><button type="button" class="poll-interval-btn" data-v="8">8</button><button type="button" class="poll-interval-btn" data-v="16">16</button><button type="button" class="poll-interval-btn" data-v="24">24</button></div></div></div><label class="row-toggle"><span>Флаги стран в списке хостов<span class="hint">Круглый флаг вместо иконки терминала. Страна по IP: ip-api.com, запасной country.is</span></span><input type="checkbox" class="switch" data-set="ui.flags" data-type="bool"></label><div class="set-row"><div class="set-lbl"><span>Источник стран</span><span class="hint" id="geo-hint">Откуда брать страну по IP</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="ui.geo" data-type="str" id="geo-provider"><option value="auto">Автоматически</option><option value="ipapi">ip-api.com</option><option value="countryis">country.is</option><option value="ipwhois">ipwho.is</option><option value="freeipapi">freeipapi.com</option></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Страны хостов</span><span class="hint" id="geo-info">Ещё не определялись</span></div><div class="set-ctl"><button type="button" class="btn btn-sm btn-tonal" id="geo-refresh"><span class="msi">refresh</span><span>Обновить страны</span></button></div></div></div></div></section><section class="set-sec" data-sec="term" hidden><h3 class="h3 set-h">Терминал</h3><div class="set-group"><div class="group-title"><span class="msi">preview</span>Предпросмотр</div><div class="term-preview" id="term-preview"></div></div><div class="set-group"><div class="group-title"><span class="msi">text_fields</span>Шрифт</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Шрифт</span><span class="hint">Неустановленные шрифты недоступны</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="term.fontFamily" data-type="str" id="term-font"></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Размер</span><span class="hint">8..32</span></div><div class="set-ctl"><div class="tf num"><input class="tf-input mono" type="number" min="8" max="32" step="1" data-set="term.fontSize" data-type="int"><span class="tf-suffix">px</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Насыщенность</span></div><div class="set-ctl"><div class="segmented" data-set="term.fontWeight" data-type="str"><button type="button" class="poll-interval-btn" data-v="300">Тонкий</button><button type="button" class="poll-interval-btn" data-v="400">Обычный</button><button type="button" class="poll-interval-btn" data-v="500">Средний</button><button type="button" class="poll-interval-btn" data-v="600">Жирный</button></div></div></div><div class="set-row"><div class="set-lbl"><span>Межстрочный интервал</span></div><div class="set-ctl"><div class="segmented" data-set="term.lineHeight" data-type="float"><button type="button" class="poll-interval-btn" data-v="1">1.0</button><button type="button" class="poll-interval-btn" data-v="1.1">1.1</button><button type="button" class="poll-interval-btn" data-v="1.15">1.15</button><button type="button" class="poll-interval-btn" data-v="1.2">1.2</button><button type="button" class="poll-interval-btn" data-v="1.3">1.3</button><button type="button" class="poll-interval-btn" data-v="1.5">1.5</button></div></div></div><div class="set-row"><div class="set-lbl"><span>Межбуквенный интервал</span></div><div class="set-ctl"><div class="segmented" data-set="term.letterSpacing" data-type="float"><button type="button" class="poll-interval-btn" data-v="0">0</button><button type="button" class="poll-interval-btn" data-v="0.5">0.5</button><button type="button" class="poll-interval-btn" data-v="1">1</button><button type="button" class="poll-interval-btn" data-v="2">2</button></div></div></div></div></div><div class="set-group"><div class="group-title"><span class="msi">format_paint</span>Цветовая схема терминала</div><div class="schemes" id="schemes"></div></div><div class="set-group"><div class="group-title"><span class="msi">text_select_end</span>Курсор и прокрутка</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Форма курсора</span></div><div class="set-ctl"><div class="segmented" data-set="term.cursorStyle" data-type="str"><button type="button" class="poll-interval-btn" data-v="bar">Черта</button><button type="button" class="poll-interval-btn" data-v="block">Блок</button><button type="button" class="poll-interval-btn" data-v="underline">Подчёркивание</button></div></div></div><label class="row-toggle"><span>Мигающий курсор</span><input type="checkbox" class="switch" data-set="term.cursorBlink" data-type="bool"></label><div class="set-row"><div class="set-lbl"><span>История прокрутки</span><span class="hint">Строк в памяти на вкладку</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="term.scrollback" data-type="int"><option value="1000">1 000</option><option value="5000">5 000</option><option value="10000">10 000</option><option value="50000">50 000</option><option value="100000">100 000</option></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Отступ от краёв</span></div><div class="set-ctl"><div class="segmented" data-set="term.padding" data-type="int"><button type="button" class="poll-interval-btn" data-v="0">0</button><button type="button" class="poll-interval-btn" data-v="6">6</button><button type="button" class="poll-interval-btn" data-v="10">10</button><button type="button" class="poll-interval-btn" data-v="16">16</button><button type="button" class="poll-interval-btn" data-v="24">24</button></div></div></div></div></div><div class="set-group"><div class="group-title"><span class="msi">history</span>Подсказки команд</div><div class="list">
+<label class="row-toggle"><span>Подсказывать команды из истории<span class="hint">Серым за курсором: самая частая похожая команда, стрелка вправо принимает. Tab: список, второй Tab: вставить</span></span><input type="checkbox" class="switch" data-set="term.suggest" data-type="bool"></label>
+<label class="row-toggle"><span>Сохранять введённые команды<span class="hint">Команды хранятся в базе (с паролем базы зашифрованы). Пароли и строки, начатые с пробела, не сохраняются</span></span><input type="checkbox" class="switch" data-set="term.history" data-type="bool"></label>
+<div class="set-row"><div class="set-lbl"><span id="hist-count">В истории 0 команд</span></div><div class="set-ctl"><button class="btn btn-tonal btn-sm btn-danger" id="hist-clear"><span class="msi">delete_sweep</span><span>Очистить историю</span></button></div></div>
+</div></div><div class="set-group"><div class="group-title"><span class="msi">mouse</span>Мышь и звук</div><div class="list"><label class="row-toggle"><span>Копировать при выделении<span class="hint">Выделенный текст сразу попадает в буфер</span></span><input type="checkbox" class="switch" data-set="term.copyOnSelect" data-type="bool"></label><div class="set-row"><div class="set-lbl"><span>Правая кнопка мыши</span></div><div class="set-ctl"><div class="segmented" data-set="term.rightClick" data-type="str"><button type="button" class="poll-interval-btn" data-v="paste">Вставить</button><button type="button" class="poll-interval-btn" data-v="none">Ничего</button></div></div></div><div class="set-row"><div class="set-lbl"><span>Сигнал терминала</span><span class="hint">Звук bell от сервера</span></div><div class="set-ctl"><div class="segmented" data-set="term.bell" data-type="str"><button type="button" class="poll-interval-btn" data-v="visual">Вспышка</button><button type="button" class="poll-interval-btn" data-v="none">Выключен</button></div></div></div></div></div></section><section class="set-sec" data-sec="mon" hidden><h3 class="h3 set-h">Мониторинг</h3>
+<div class="set-group"><div class="group-title"><span class="msi">preview</span>Предпросмотр</div>
+  <div class="mon-preview" id="mon-preview"><div class="mp-term"><span class="g">root@server</span>:<span class="b">~</span># htop<br><span class="g">root@server</span>:<span class="b">~</span>#<i></i></div><div class="mon" hidden></div></div>
+</div>
+<div class="set-group"><div class="group-title"><span class="msi">monitoring</span>Основное</div><div class="list">
+  <label class="row-toggle"><span>Показывать мониторинг сервера<span class="hint">Только Linux. Для уже открытых вкладок частота меняется после переподключения</span></span><input type="checkbox" class="switch" data-set="term.monitor" data-type="bool"></label>
+  <div class="set-row"><div class="set-lbl"><span>Расположение</span></div><div class="set-ctl"><div class="segmented" data-set="term.mon.layout" data-type="str"><button type="button" class="poll-interval-btn" data-v="full">Во всю ширину</button><button type="button" class="poll-interval-btn" data-v="center">По центру</button><button type="button" class="poll-interval-btn" data-v="left">Слева</button><button type="button" class="poll-interval-btn" data-v="right">Справа</button></div></div></div>
+  <div class="set-row"><div class="set-lbl"><span>Где</span></div><div class="set-ctl"><div class="segmented" data-set="term.mon.position" data-type="str"><button type="button" class="poll-interval-btn" data-v="bottom">Снизу</button><button type="button" class="poll-interval-btn" data-v="top">Сверху</button></div></div></div>
+  <div class="set-row"><div class="set-lbl"><span>Обновлять</span></div><div class="set-ctl"><div class="segmented" data-set="term.mon.interval" data-type="int"><button type="button" class="poll-interval-btn" data-v="1">1 сек</button><button type="button" class="poll-interval-btn" data-v="2">2 сек</button><button type="button" class="poll-interval-btn" data-v="5">5 сек</button><button type="button" class="poll-interval-btn" data-v="10">10 сек</button></div></div></div>
+  <label class="row-toggle"><span>Мини-графики<span class="hint">История за последние 60 замеров</span></span><input type="checkbox" class="switch" data-set="term.mon.graphs" data-type="bool"></label>
+  <label class="row-toggle"><span>Подписи<span class="hint">CPU, RAM, NET, I/O рядом со значениями</span></span><input type="checkbox" class="switch" data-set="term.mon.labels" data-type="bool"></label>
+</div></div>
+<div class="set-group"><div class="group-title"><span class="msi">checklist</span>Что показывать</div><div class="list">
+  <label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">memory</span>Процессор<span class="hint">загрузка в процентах</span></span><input type="checkbox" class="switch" data-set="term.mon.items.cpu" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">memory_alt</span>Память<span class="hint">занято и всего, swap в подсказке</span></span><input type="checkbox" class="switch" data-set="term.mon.items.ram" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">swap_horiz</span>Сеть<span class="hint">приём и отдача</span></span><input type="checkbox" class="switch" data-set="term.mon.items.net" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">swap_vert</span>Нагрузка на диск<span class="hint">чтение, запись, занятость</span></span><input type="checkbox" class="switch" data-set="term.mon.items.io" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">hard_drive</span>Место на диске<span class="hint">раздел /</span></span><input type="checkbox" class="switch" data-set="term.mon.items.disk" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">speed</span>Средняя нагрузка<span class="hint">за 1, 5 и 15 минут</span></span><input type="checkbox" class="switch" data-set="term.mon.items.load" data-type="bool"></label><label class="row-toggle"><span><span class="msi" style="font-size:18px;color:var(--muted);vertical-align:-4px;margin-right:8px">schedule</span>Время работы<span class="hint">сколько сервер работает без перезагрузки</span></span><input type="checkbox" class="switch" data-set="term.mon.items.uptime" data-type="bool"></label>
+</div></div></section><section class="set-sec" data-sec="conn" hidden><h3 class="h3 set-h">Подключение</h3><div class="set-group"><div class="group-title"><span class="msi">lan</span>Подключение</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Таймаут подключения</span><span class="hint">Сколько ждать ответа сервера</span></div><div class="set-ctl"><div class="tf num"><input class="tf-input mono" type="number" min="3" max="120" step="1" data-set="conn.connectTimeout" data-type="int"><span class="tf-suffix">сек</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Keepalive</span><span class="hint">Пинг сессии, чтобы не рвалась при простое</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="conn.keepAlive" data-type="int"><option value="0">Выключен</option><option value="15">Каждые 15 сек</option><option value="30">Каждые 30 сек</option><option value="60">Каждую минуту</option><option value="120">Каждые 2 мин</option></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Ожидание пароля</span><span class="hint">Если пароль не ввели, вкладка закроется сама</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="conn.passTimeout" data-type="int"><option value="30">30 сек</option><option value="60">1 минута</option><option value="120">2 минуты</option><option value="300">5 минут</option><option value="-1">Не закрывать</option></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row"><div class="set-lbl"><span>Таймаут проверки доступности</span><span class="hint">На одну попытку, попыток две</span></div><div class="set-ctl"><div class="tf num"><input class="tf-input mono" type="number" min="1" max="30" step="1" data-set="conn.checkTimeout" data-type="int"><span class="tf-suffix">сек</span></div></div></div></div></div><div class="set-group"><div class="group-title"><span class="msi">dns</span>Новый хост по умолчанию</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Пользователь</span></div><div class="set-ctl"><div class="tf txt"><input class="tf-input mono" placeholder="root" spellcheck="false" data-set="conn.defaultUser" data-type="str"></div></div></div><div class="set-row"><div class="set-lbl"><span>Порт</span></div><div class="set-ctl"><div class="tf num"><input class="tf-input mono" type="number" min="1" max="65535" step="1" data-set="conn.defaultPort" data-type="int"></div></div></div></div></div></section><section class="set-sec" data-sec="beh" hidden><h3 class="h3 set-h">Поведение</h3><div class="set-group"><div class="group-title"><span class="msi">tab</span>Вкладки и окно</div><div class="list"><label class="row-toggle"><span>Спрашивать перед закрытием вкладки<span class="hint">Если сессия ещё активна</span></span><input type="checkbox" class="switch" data-set="behavior.confirmClose" data-type="bool"></label><label class="row-toggle"><span>Спрашивать перед выходом<span class="hint">Если открыты сессии</span></span><input type="checkbox" class="switch" data-set="behavior.confirmQuit" data-type="bool"></label><label class="row-toggle"><span>Открывать локальный терминал при запуске</span><input type="checkbox" class="switch" data-set="behavior.startLocal" data-type="bool"></label><label class="row-toggle"><span>Боковая панель SFTP<span class="hint">Слева рядом с хостами: файлы сервера из активной вкладки терминала, как в MobaXterm</span></span><input type="checkbox" class="switch" data-set="behavior.sftpPanel" data-type="bool"></label></div></div><div class="set-group"><div class="group-title"><span class="msi">computer</span>Локальный терминал</div><div class="list"><div class="set-row"><div class="set-lbl"><span>Оболочка</span></div><div class="set-ctl"><div class="tf sel"><select class="tf-input" data-set="behavior.shell" data-type="str" id="shell-sel"><option value="auto">Автоматически</option><option value="powershell">Windows PowerShell</option><option value="pwsh">PowerShell 7</option><option value="cmd">Командная строка</option><option value="wsl">WSL</option><option value="custom">Своя программа</option></select><span class="msi tf-select-icon">expand_more</span></div></div></div><div class="set-row" id="shell-custom-row" hidden><div class="set-lbl"><span>Путь к программе</span></div><div class="set-ctl"><div class="tf txt"><input class="tf-input mono" id="shell-custom" placeholder="C:\\Program Files\\Git\\bin\\bash.exe" spellcheck="false"></div></div></div></div></div></section><section class="set-sec" data-sec="keys" hidden><h3 class="h3 set-h">Горячие клавиши</h3><div class="set-group"><div class="group-title"><span class="msi">keyboard</span>Горячие клавиши</div><div class="list" id="hotkeys"></div></div></section><section class="set-sec" data-sec="plugins" hidden><h3 class="h3 set-h">Плагины</h3><div class="set-group"><div class="group-title"><span class="msi">extension</span>Установленные</div><p class="t2 plug-help">Плагин: папка со скриптом, который выполняется на сервере. Запуск: правая кнопка по хосту, «Плагины». Как написать свой, рассказано в GUIDE.md рядом с программой.</p><div class="plug-actions"><button type="button" class="btn btn-sm btn-tonal" id="plug-open"><span class="msi">folder_open</span><span>Открыть папку плагинов</span></button><button type="button" class="btn btn-sm btn-text" id="plug-reload"><span class="msi">refresh</span><span>Обновить список</span></button><button type="button" class="btn btn-sm btn-text" id="plug-restore"><span class="msi">restore</span><span>Восстановить примеры</span></button></div><div class="list" id="plug-list"></div></div></section><section class="set-sec" data-sec="import" hidden><h3 class="h3 set-h">Импорт</h3><div class="set-group"><div class="group-title"><span class="msi">move_to_inbox</span>Импорт из Termora</div><div class="field">
+            <div class="tf"><input id="tm-path" class="tf-input mono" placeholder=" " spellcheck="false"><label for="tm-path">База Termora</label></div>
+            <p class="hint">Хосты, папки, пароли и ключи. Termora можно не закрывать. Уже существующие хосты пропускаются.</p>
+          </div>
+          <button class="btn btn-tonal" id="btn-import" style="margin-top:14px"><span class="msi">download</span><span>Импортировать</span></button></div><div class="set-group"><div class="group-title"><span class="msi">move_to_inbox</span>Импорт из MobaXterm</div><div class="field">
+            <div class="key-row"><div class="field"><div class="tf"><input id="mx-path" class="tf-input mono" placeholder=" " spellcheck="false"><label for="mx-path">MobaXterm.ini или .mxtsessions</label></div></div>
+            <button type="button" class="btn btn-tonal" id="mx-pick" style="height:48px"><span class="msi">folder_open</span><span>Выбрать</span></button></div>
+            <p class="hint">SSH-сессии, папки, порты, пользователи и ключи. Пароли MobaXterm хранит в своём зашифрованном виде: их программа спросит при первом подключении.</p>
+          </div>
+          <button class="btn btn-tonal" id="btn-import-moba" style="margin-top:14px"><span class="msi">download</span><span>Импортировать</span></button></div></section><section class="set-sec" data-sec="security" hidden><h3 class="h3 set-h">Безопасность и бекап</h3>
+<div class="set-group"><div class="group-title"><span class="msi">encrypted</span>Защита базы</div>
+  <div class="list">
+    <div class="set-row"><div class="set-lbl"><span id="vs-title">Защита Windows</span><span class="hint" id="vs-hint"></span></div><div class="set-ctl" id="vs-actions"></div></div>
+    <label class="row-toggle" id="vs-remember-row" hidden><span>Открывать без пароля на этом компьютере<span class="hint">Ключ хранится защищённым Windows, на другом компьютере пароль всё равно спросят</span></span><input type="checkbox" class="switch" id="vs-remember"></label>
+  </div>
+</div>
+<div class="set-group"><div class="group-title"><span class="msi">backup</span>Бекап в файл</div>
+  <div class="list"><div class="set-row"><div class="set-lbl"><span>Зашифрованный бекап</span><span class="hint">Файл .amethyst открывается на любом компьютере паролем базы</span></div>
+  <div class="set-ctl" style="gap:8px"><button class="btn btn-tonal btn-sm" id="bk-export"><span class="msi">save</span><span>Сохранить</span></button><button class="btn btn-tonal btn-sm" id="bk-restore"><span class="msi">settings_backup_restore</span><span>Восстановить</span></button></div></div></div>
+</div>
+<div class="set-group"><div class="group-title"><span class="msi">send</span>Бекап в Telegram</div>
+  <p class="note" id="tg-locked" hidden><span class="msi">lock</span><span>Бекап в Telegram доступен после включения пароля базы: в чат уходит только зашифрованный файл.</span></p>
+  <div class="list" id="tg-form">
+    <div class="set-row"><div class="set-lbl"><span>Токен бота</span><span class="hint">Выдаёт @BotFather</span></div><div class="set-ctl"><div class="tf txt has-eye"><input class="tf-input mono" id="tg-token" type="password" placeholder="123456:ABC..." spellcheck="false" autocomplete="off"><button type="button" class="tf-eye" data-eye="tg-token"><span class="msi">visibility</span></button></div></div></div>
+    <div class="set-row"><div class="set-lbl"><span>Чат, группа или канал</span><span class="hint">Числовой ID, например -1001234567890, или @username канала. Бот должен быть участником или админом</span></div><div class="set-ctl"><div class="tf txt"><input class="tf-input mono" id="tg-chat" placeholder="-100..." spellcheck="false"></div></div></div>
+    <div class="set-row"><div class="set-lbl"><span>ID темы</span><span class="hint">По желанию, для групп с темами: число из ссылки на сообщение в теме</span></div><div class="set-ctl"><div class="tf num"><input class="tf-input mono" id="tg-topic" placeholder="нет" spellcheck="false"></div></div></div>
+    <div class="set-row"><div class="set-lbl"><span>Автоматически</span></div><div class="set-ctl"><div class="segmented" id="tg-auto"><button type="button" class="poll-interval-btn" data-v="off">Выключено</button><button type="button" class="poll-interval-btn" data-v="change">При изменениях</button><button type="button" class="poll-interval-btn" data-v="daily">Раз в день</button></div></div></div>
+    <div class="set-row"><div class="set-lbl"><span id="tg-status">Бекапов ещё не было</span></div><div class="set-ctl" style="gap:8px"><button class="btn btn-tonal btn-sm" id="tg-save"><span class="msi">check</span><span>Сохранить</span></button><button class="btn btn-primary btn-sm" id="tg-send"><span class="msi">send</span><span>Отправить сейчас</span></button></div></div>
+  </div>
+</div></section><section class="set-sec" data-sec="data" hidden><h3 class="h3 set-h">Данные</h3><div class="set-group"><div class="group-title"><span class="msi">shield_lock</span>Данные</div><div class="list">
+          <div class="kv"><span>Папка с данными</span><span class="mono" id="cfg-dir"></span></div>
+          <div class="kv"><span>Пароли и ключи</span><span id="data-protect">зашифрованы Windows DPAPI, открыть их может только ваш пользователь на этом ПК</span></div>
+          <div class="kv"><span>Ключи серверов</span><span>хранятся в known_hosts, при подмене подключение блокируется</span></div>
+        </div></div><div class="set-group"><div class="group-title"><span class="msi">restart_alt</span>Сброс</div><p class="hint" style="margin:0 0 12px">Вернуть все настройки к значениям по умолчанию. Хосты не затрагиваются.</p><button class="btn btn-tonal btn-danger" id="btn-reset-settings"><span class="msi">restart_alt</span><span>Сбросить настройки</span></button></div></section>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-quick">
+  <div class="modal-box modal-sm quick">
+    <div class="sb-search big">
+      <span class="msi">search</span>
+      <input id="q-input" placeholder="Поиск чего-либо" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="q-list" id="q-list"></div>
+  </div>
+</div>
+
+<div class="lock" id="lock" hidden>
+  <form class="lock-box" id="f-lock" autocomplete="off">
+    <div class="lock-logo"><img src="logo.png" alt=""><span class="lock-badge"><span class="msi">lock</span></span></div>
+    <h2 class="h2" id="lock-title">База защищена паролем</h2>
+    <p class="t2" id="lock-text">Введите пароль базы, чтобы открыть хосты</p>
+    <div class="field" style="width:100%"><div class="tf has-eye"><input id="lock-pw" type="password" class="tf-input mono" placeholder=" " autocomplete="off"><label for="lock-pw">Пароль базы</label><button type="button" class="tf-eye" data-eye="lock-pw"><span class="msi">visibility</span></button></div></div>
+    <label class="check" style="align-self:flex-start"><input type="checkbox" id="lock-remember"><span>Открывать без пароля на этом компьютере</span></label>
+    <p class="lock-err" id="lock-err"></p>
+    <button type="submit" class="btn btn-primary" style="width:100%" id="lock-ok"><span class="msi">lock_open</span><span>Открыть</span></button>
+    <button type="button" class="btn btn-text btn-sm" id="lock-restore"><span class="msi">settings_backup_restore</span><span>Открыть бекап с другого компьютера</span></button>
+    <button type="button" class="btn btn-text btn-sm" id="lock-cancel-restore" hidden><span class="msi">arrow_back</span><span>Назад к своей базе</span></button>
+  </form>
+</div>
+
+<div class="modal-overlay" id="m-vault-offer">
+  <div class="modal-box modal-sm">
+    <div class="modal-head"><h3 class="h3"><span class="msi" style="color:var(--primary)">encrypted</span>Защитить базу паролем?</h3></div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <p class="t2" style="margin:0;font-size:13px">Сейчас пароли хостов защищены Windows: открыть их можно только на этом компьютере под вашей учётной записью. Если Windows переустановить, пароли пропадут.</p>
+      <div class="list">
+        <div class="kv"><span><span class="msi" style="font-size:16px;vertical-align:-3px;color:var(--ok)">devices</span> База откроется на любом компьютере</span><span></span></div>
+        <div class="kv"><span><span class="msi" style="font-size:16px;vertical-align:-3px;color:var(--ok)">send</span> Зашифрованный бекап в Telegram</span><span></span></div>
+        <div class="kv"><span><span class="msi" style="font-size:16px;vertical-align:-3px;color:var(--ok)">lock</span> Весь файл базы зашифрован, не только пароли</span><span></span></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-text" id="vo-never">Не предлагать</button>
+      <button type="button" class="btn btn-tonal" data-close>Позже</button>
+      <button type="button" class="btn btn-primary" id="vo-yes">Включить пароль</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-vault-set">
+  <div class="modal-box modal-sm">
+    <form id="f-vault-set" autocomplete="off">
+      <div class="modal-head"><h3 class="h3" id="vs-m-title">Пароль базы</h3><button type="button" class="btn btn-icon" data-close><span class="msi">close</span></button></div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:16px">
+        <div class="field" id="vs-old-field"><div class="tf has-eye"><input id="vs-old" type="password" class="tf-input mono" placeholder=" "><label for="vs-old">Текущий пароль</label><button type="button" class="tf-eye" data-eye="vs-old"><span class="msi">visibility</span></button></div></div>
+        <div class="field"><div class="tf has-eye"><input id="vs-new" type="password" class="tf-input mono" placeholder=" "><label for="vs-new">Новый пароль</label><button type="button" class="tf-eye" data-eye="vs-new"><span class="msi">visibility</span></button></div><p class="hint">Не короче 8 символов</p></div>
+        <div class="field"><div class="tf"><input id="vs-new2" type="password" class="tf-input mono" placeholder=" "><label for="vs-new2">Повторите пароль</label></div></div>
+        <label class="check"><input type="checkbox" id="vs-m-remember" checked><span>Открывать без пароля на этом компьютере</span></label>
+        <p class="note"><span class="msi" style="color:var(--warn)">warning</span><span>Пароль нельзя восстановить. Без него база и бекапы не откроются.</span></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-text" data-close>Отмена</button>
+        <button type="submit" class="btn btn-primary" id="vs-m-ok">Включить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-pick">
+  <div class="modal-box modal-sm quick">
+    <div class="sb-search big">
+      <span class="msi">dns</span>
+      <input id="pk-input" placeholder="Какой сервер открыть?" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="q-list" id="pk-list"></div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-prompt">
+  <div class="modal-box modal-sm">
+    <form id="f-prompt" autocomplete="off">
+      <div class="modal-head"><h3 class="h3" id="pr-title">Имя</h3></div>
+      <div class="modal-body">
+        <div class="field"><div class="tf"><input id="pr-input" class="tf-input mono" placeholder=" " spellcheck="false"><label for="pr-input" id="pr-label">Имя</label></div></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-text" data-close>Отмена</button>
+        <button type="submit" class="btn btn-primary">Готово</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-host">
+  <div class="modal-box">
+    <form id="f-host" autocomplete="off">
+      <div class="modal-head">
+        <h3 class="h3" id="m-host-title">Новый хост</h3>
+        <button type="button" class="btn btn-icon" data-close title="Закрыть"><span class="msi">close</span></button>
+      </div>
+      <div class="modal-body modal-scroll" style="display:flex;flex-direction:column;gap:16px">
+        <div class="row2">
+          <div class="field"><div class="tf"><input id="h-address" class="tf-input mono" placeholder=" " required spellcheck="false"><label for="h-address">Адрес</label></div></div>
+          <div class="field"><div class="tf"><input id="h-port" type="number" min="1" max="65535" class="tf-input mono" placeholder="22"><label for="h-port">Порт</label></div></div>
+        </div>
+        <div class="row2" style="grid-template-columns:1fr 1fr">
+          <div class="field"><div class="tf"><input id="h-user" class="tf-input mono" placeholder="root" required spellcheck="false"><label for="h-user">Пользователь</label></div></div>
+          <div class="field"><div class="tf"><input id="h-name" class="tf-input" placeholder="как адрес"><label for="h-name">Название</label></div></div>
+        </div>
+        <div class="field"><div class="tf"><input id="h-group" class="tf-input" placeholder="без группы" list="groups-list"><label for="h-group">Группа</label></div></div>
+        <datalist id="groups-list"></datalist>
+
+        <div class="choices">
+          <label class="choice"><input type="radio" name="auth" value="password" checked><span>Пароль<span class="hint">Сохраняется зашифрованным</span></span></label>
+          <label class="choice"><input type="radio" name="auth" value="key"><span>Ключ<span class="hint">Файл или вставленный текст</span></span></label>
+        </div>
+
+        <div id="auth-password" class="field">
+          <div class="tf has-eye"><input id="h-password" type="password" class="tf-input mono" placeholder=" "><label for="h-password">Пароль</label><button type="button" class="tf-eye" data-eye="h-password" title="Показать пароль"><span class="msi">visibility</span></button></div>
+          <p class="hint" id="h-password-hint">Можно оставить пустым, тогда спросим при подключении</p>
+        </div>
+
+        <div id="auth-key" style="display:none;flex-direction:column;gap:16px">
+          <div class="key-row">
+            <div class="field"><div class="tf"><input id="h-keypath" class="tf-input mono" placeholder="~/.ssh/id_ed25519" spellcheck="false"><label for="h-keypath">Файл ключа</label></div></div>
+            <button type="button" class="btn btn-tonal" id="btn-pick-key" style="height:48px"><span class="msi">folder_open</span><span>Выбрать</span></button>
+          </div>
+          <div class="field">
+            <div class="tf"><textarea id="h-keydata" class="tf-input mono" placeholder="Текст приватного ключа" spellcheck="false"></textarea><label for="h-keydata">Или вставьте ключ текстом</label></div>
+            <p class="hint" id="h-keydata-hint"></p>
+          </div>
+          <div class="field">
+            <div class="tf has-eye"><input id="h-passphrase" type="password" class="tf-input mono" placeholder=" "><label for="h-passphrase">Пароль ключа</label><button type="button" class="tf-eye" data-eye="h-passphrase" title="Показать пароль"><span class="msi">visibility</span></button></div>
+            <p class="hint" id="h-passphrase-hint">Если ключ без пароля, оставьте пустым</p>
+          </div>
+        </div>
+
+        <div class="field"><div class="tf"><textarea id="h-note" class="tf-input" placeholder=" " style="min-height:64px"></textarea><label for="h-note">Заметка</label></div></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-text" data-close>Отмена</button>
+        <button type="submit" class="btn btn-tonal" value="save">Сохранить</button>
+        <button type="submit" class="btn btn-primary" value="connect"><span class="msi">bolt</span><span>Сохранить и подключить</span></button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-pass">
+  <div class="modal-box modal-sm">
+    <form id="f-pass" autocomplete="off">
+      <div class="modal-head">
+        <h3 class="h3" id="m-pass-title">Пароль</h3>
+        <button type="button" class="btn btn-icon" data-close title="Закрыть"><span class="msi">close</span></button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:16px">
+        <div class="field"><div class="tf"><input id="p-value" type="password" class="tf-input mono" placeholder=" "><label for="p-value" id="p-label">Пароль</label></div></div>
+        <label class="check"><input type="checkbox" id="p-save" checked><span>Сохранить</span></label>
+        <div class="pass-timer t2" id="p-timer" hidden></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-text" data-close>Отмена</button>
+        <button type="submit" class="btn btn-primary">Подключить</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-hostkey">
+  <div class="modal-box modal-sm">
+    <div class="modal-head">
+      <h3 class="h3"><span class="msi" style="color:var(--warn)">key</span>Новый сервер</h3>
+    </div>
+    <div class="modal-body" style="display:flex;flex-direction:column;gap:12px">
+      <p class="t2" style="margin:0;font-size:12px" id="hk-text"></p>
+      <div class="well mono fp" id="hk-fp"></div>
+      <p class="hint">Если вы сами настраивали сервер, сверьте отпечаток: <code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code></p>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-text" id="hk-no">Отклонить</button>
+      <button type="button" class="btn btn-primary" id="hk-yes">Доверять</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="m-plug">
+  <div class="modal-box modal-sm">
+    <form id="f-plug" autocomplete="off">
+      <div class="modal-head">
+        <h3 class="h3" id="pl-title">Плагин</h3>
+        <button type="button" class="btn btn-icon" data-close title="Закрыть"><span class="msi">close</span></button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:14px">
+        <p class="t2" id="pl-desc" style="margin:0;font-size:12px"></p>
+        <div id="pl-fields" style="display:flex;flex-direction:column;gap:14px"></div>
+        <p class="t2" id="pl-hosts" style="margin:0;font-size:12px"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-text" data-close>Отмена</button>
+        <button type="submit" class="btn btn-primary" id="pl-run"><span class="msi">play_arrow</span><span>Запустить</span></button>
+      </div>
+    </form>
+  </div>
+</div>
+<div class="modal-overlay" id="m-move">
+  <div class="modal-box modal-sm">
+    <div class="modal-head"><h3 class="h3" id="mv-title">Переместить в папку</h3></div>
+    <div class="modal-body">
+      <div class="tf"><input class="tf-input" id="mv-group" list="groups-list" placeholder="Папка, вложенные через /. Пусто: корень" autocomplete="off"></div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-text" data-close>Отмена</button>
+      <button type="button" class="btn btn-primary" id="mv-ok">Переместить</button>
+    </div>
+  </div>
+</div>
+<div class="modal-overlay" id="m-confirm">
+  <div class="modal-box modal-sm">
+    <div class="modal-head"><h3 class="h3" id="c-title">Точно?</h3></div>
+    <div class="modal-body"><p class="t2" style="margin:0;font-size:13px" id="c-text"></p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn-text" data-close>Отмена</button>
+      <button type="button" class="btn btn-primary" id="c-ok">Удалить</button>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+
+<script src="vendor/xterm.js"></script>
+<script src="vendor/addon-fit.js"></script>
+<script src="vendor/addon-web-links.js"></script>
+<script src="vendor/addon-search.js"></script>
+<script src="vendor/flags.js"></script>
+<script src="vendor/os-icons.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
