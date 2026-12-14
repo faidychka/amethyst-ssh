@@ -60,7 +60,7 @@ jobs:
       - name: Создать и синхронизировать iOS-проект
         working-directory: mobile
         run: |
-          npx cap add ios --confirm || true
+          npx cap add ios
           npx cap sync ios
 
       - name: Собрать приложение (без подписи)
